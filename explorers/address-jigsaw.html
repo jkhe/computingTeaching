@@ -84,6 +84,12 @@
   .aj-piece[data-role="path"]   { --c: var(--r-path); }
   .aj-piece svg { width: 0.8em; height: 0.8em; flex-shrink: 0; margin-right: 0.2em; }
 
+  /* Ghost: the empty outline a piece fills */
+  .aj-piece.ghost { background: transparent; color: transparent; outline: 0.08em dashed var(--c); outline-offset: -0.1em; }
+  .aj-piece.ghost::after, .aj-piece.ghost::before { display: none; }
+  .aj-piece.snap { animation: aj-snap 0.35s ease; }
+  @keyframes aj-snap { 0% { transform: scale(1.12); } 100% { transform: none; } }
+
   /* Joined: looks like one ordinary address */
   .aj-row.joined .aj-piece {
     background: transparent; color: var(--text); padding: 0; border-radius: 0;
@@ -252,7 +258,7 @@
     var max = Math.min(72, Math.max(28, window.innerWidth / 18, 0), window.innerHeight / 9);
     var size = max;
     row.style.fontSize = size + "px";
-    var room = bar.clientWidth - 70;
+    var room = bar.clientWidth - 80;
     while (row.scrollWidth > room && size > 16) { size -= 2; row.style.fontSize = size + "px"; }
   }
 
@@ -298,12 +304,14 @@
     mode = "build"; placed = [];
     row.innerHTML = ""; row.className = "aj-row"; tray.innerHTML = ""; actions.innerHTML = "";
     tray.hidden = false;
-    ask.textContent = "Click the pieces to build a web address.";
+    ask.textContent = "Click a piece. It jumps into its place.";
     $("count").textContent = "";
-    var empty = document.createElement("span");
-    empty.className = "aj-empty"; empty.textContent = "The address builds here";
-    row.appendChild(empty);
-    caption("Five pieces", "Each piece tells you something different.", null);
+    BUILD.forEach(function (p) {
+      var g = pieceEl(p.t, p.role);
+      g.classList.add("ghost");
+      row.appendChild(g);
+    });
+    caption("Five pieces", "Match each piece to the outline of the same colour.", null);
 
     var order = [3, 0, 4, 1, 2];
     order.forEach(function (i) {
@@ -322,10 +330,9 @@
     placed.push(i);
     btn.remove();
     var p = BUILD[i];
-    row.innerHTML = "";
-    placed.slice().sort(function (a, b) { return a - b; }).forEach(function (k) {
-      row.appendChild(pieceEl(BUILD[k].t, BUILD[k].role));
-    });
+    var real = pieceEl(p.t, p.role);
+    if (!reduce) real.classList.add("snap");
+    row.children[i].replaceWith(real);
     caption(ROLE[p.role].title, p.text, p.role);
     fit();
     if (placed.length === BUILD.length) {
@@ -407,6 +414,7 @@
   window.addEventListener("resize", function () { if (!row.querySelector(".aj-mark")) fit(); });
 
   startBuild();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (!row.querySelector(".aj-mark")) fit(); });
 })();
 </script>
 </body>
