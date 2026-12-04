@@ -38,6 +38,11 @@
   .ft-answers[hidden] { display: none; }
   .ft-answers .ex-btn { min-width: 84px; }
 
+  /* Dojo: zoom in to the pixels. Appears after the challenge. */
+  .ft-dojo { margin-top: 4px; }
+  .ft-dojo[hidden] { display: none; }
+  .ft-poster.zoom { cursor: pointer; }
+
   /* ----- Start screen demo: a picture lands on a poster, box then no box ----- */
   .ft-d-poster { position: absolute; left: 70px; top: 10px; width: 200px; height: 140px; border-radius: 8px;
     background: linear-gradient(180deg, #1E1B4B, #7C3AED 60%, #F472B6); }
@@ -92,6 +97,7 @@
         <button type="button" class="ft-file" data-file="png"><canvas width="168" height="168"></canvas>controller.png</button>
         <button type="button" class="ft-file" data-file="jpg"><canvas width="168" height="168"></canvas>controller.jpg</button>
         <button type="button" class="ft-file" data-file="fake" hidden><canvas width="168" height="168"></canvas>web-download.png</button>
+        <button type="button" class="ex-btn small ft-dojo" id="ft-dojo" hidden>Dojo: zoom in</button>
       </div>
     </div>
     <p class="ex-status" id="ex-status" role="status"></p>
@@ -132,6 +138,19 @@
     var inChallenge = false;
     var answer = "";
     var view = { w: 480, h: 360 };
+
+    /* Dojo: a zoomed-in grid of real pixels from the edge of the controller.
+       Every square is one pixel of the file, read straight from the canvas.
+       PNG pixels have 4 numbers (red, green, blue, alpha). JPG pixels have 3:
+       the JPG version was flattened onto white, so every alpha is 255 and
+       the page does not show one. */
+    var dojoBtn = document.getElementById("ft-dojo");
+    var zoom = false;
+    var zoomSrc = "png";
+    var ZC = 14, ZR = 10, CELL = 34;               // grid size, cell size (poster units)
+    var ZX = 20, ZY = 72;                           // grid position on the poster canvas
+    var zoomOrigin = { x: 0, y: 160 };
+    var pickedCell = null;
 
     function checker(ctx, w, h, cell) {
       ctx.fillStyle = "#FFFFFF";
@@ -205,6 +224,10 @@
       f.drawImage(cut, 0, 0);
       versions.fake = fake;
 
+      // Dojo grid starts just outside the left edge of the controller.
+      var row = cut.getContext("2d").getImageData(0, 170, PIC, 1).data;
+      for (var x = 0; x < PIC; x++) { if (row[x * 4 + 3] > 0) { zoomOrigin = { x: Math.max(0, x - 3), y: 165 }; break; } }
+
       // File list thumbnails. Real see-through shows as a checkerboard here.
       for (var i = 0; i < files.length; i++) {
         var key = files[i].getAttribute("data-file");
@@ -222,6 +245,7 @@
       if (poster.width !== w || poster.height !== h) { poster.width = w; poster.height = h; }
       var ctx = poster.getContext("2d");
       ctx.setTransform(w / SRC_W, 0, 0, h / SRC_H, 0, 0);
+      if (zoom) { drawZoom(ctx); ctx.setTransform(1, 0, 0, 1, 0, 0); return; }
 
       var sky = ctx.createLinearGradient(0, 0, 0, SRC_H);
       sky.addColorStop(0, "#1E1B4B");
@@ -243,6 +267,82 @@
       if (placed) ctx.drawImage(versions[placed], SPOT.x, SPOT.y, SPOT.s, SPOT.s);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
     }
+
+    function pixelAt(c, r) {
+      var d = versions[zoomSrc].getContext("2d").getImageData(zoomOrigin.x + c, zoomOrigin.y + r, 1, 1).data;
+      return { r: d[0], g: d[1], b: d[2], a: d[3] };
+    }
+
+    function drawZoom(ctx) {
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(0, 0, SRC_W, SRC_H);
+      ctx.fillStyle = "#374151";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "alphabetic";
+      ctx.font = "800 26px " + FONT_STACK;
+      var name = zoomSrc === "fake" ? "web-download.png" : "controller." + zoomSrc;
+      ctx.fillText(name + ", zoomed right in", ZX, 36);
+      ctx.font = "700 19px " + FONT_STACK;
+      ctx.fillText(zoomSrc === "jpg" ? "Each pixel stores 3 numbers: red, green, blue."
+                                     : "Each pixel stores 4 numbers: red, green, blue, alpha.", ZX, 62);
+      for (var r = 0; r < ZR; r++) {
+        for (var c = 0; c < ZC; c++) {
+          var x = ZX + c * CELL, y = ZY + r * CELL, p = pixelAt(c, r);
+          if (p.a < 255) {               // show see-through the way editors do
+            ctx.fillStyle = "#FFFFFF"; ctx.fillRect(x, y, CELL, CELL);
+            ctx.fillStyle = "#C9CDD4";
+            ctx.fillRect(x, y, CELL / 2, CELL / 2); ctx.fillRect(x + CELL / 2, y + CELL / 2, CELL / 2, CELL / 2);
+          }
+          ctx.fillStyle = "rgba(" + p.r + "," + p.g + "," + p.b + "," + (p.a / 255) + ")";
+          ctx.fillRect(x, y, CELL, CELL);
+          ctx.strokeStyle = "#E5E7EB"; ctx.lineWidth = 1;
+          ctx.strokeRect(x + 0.5, y + 0.5, CELL - 1, CELL - 1);
+        }
+      }
+      if (pickedCell) {
+        ctx.strokeStyle = "#BE185D"; ctx.lineWidth = 4;
+        ctx.strokeRect(ZX + pickedCell.c * CELL + 2, ZY + pickedCell.r * CELL + 2, CELL - 4, CELL - 4);
+      }
+      ctx.fillStyle = "#374151";
+      ctx.font = "700 19px " + FONT_STACK;
+      ctx.fillText("Click a pixel to see its numbers.", ZX, ZY + ZR * CELL + 30);
+    }
+
+    function describe(p) {
+      var rgb = "Red " + p.r + ", green " + p.g + ", blue " + p.b;
+      if (zoomSrc === "jpg") return rgb + ". No alpha: a JPG pixel is always solid.";
+      if (p.a === 0) return rgb + ", alpha 0. Alpha 0 means fully see-through.";
+      if (p.a === 255) return rgb + ", alpha 255. Alpha 255 means solid." +
+        (zoomSrc === "fake" && ((p.r === 255 && p.g === 255 && p.b === 255) || (p.r === 201 && p.g === 205 && p.b === 212)) ? " This square is painted in, not see-through." : "");
+      return rgb + ", alpha " + p.a + ". In between means partly see-through. It makes the edge smooth.";
+    }
+
+    poster.addEventListener("click", function (e) {
+      if (!zoom) return;
+      var box = poster.getBoundingClientRect();
+      var sx = (e.clientX - box.left) / box.width * SRC_W, sy = (e.clientY - box.top) / box.height * SRC_H;
+      var c = Math.floor((sx - ZX) / CELL), r = Math.floor((sy - ZY) / CELL);
+      if (c < 0 || r < 0 || c >= ZC || r >= ZR) return;
+      pickedCell = { c: c, r: r };
+      drawPoster();
+      Explorer.status(describe(pixelAt(c, r)));
+    });
+
+    function setZoom(on) {
+      zoom = on;
+      pickedCell = null;
+      poster.classList.toggle("zoom", on);
+      dojoBtn.textContent = on ? "Back to the poster" : "Dojo: zoom in";
+      for (var i = 0; i < files.length; i++) {
+        files[i].hidden = on ? false : (inChallenge ? files[i] !== fakeBtn : files[i] === fakeBtn);
+      }
+      if (on) { zoomSrc = "png"; placed = "png"; }
+      else { placed = inChallenge ? "fake" : placed; }
+      mark();
+      refresh();
+      Explorer.status(on ? "Click a pixel. Then click another file and compare." : "");
+    }
+    dojoBtn.addEventListener("click", function () { setZoom(!zoom); });
 
     function layout() {
       if (!area.clientHeight) return;   /* the Explore screen is not showing */
@@ -271,6 +371,13 @@
 
     for (var i = 0; i < files.length; i++) {
       files[i].addEventListener("click", function () {
+        if (zoom) {
+          zoomSrc = placed = this.getAttribute("data-file");
+          pickedCell = null;
+          mark(); drawPoster();
+          Explorer.status("Click a pixel to see its numbers.");
+          return;
+        }
         placed = this.getAttribute("data-file");
         if (placed === "jpg") triedJpg = true;
         mark();
@@ -278,7 +385,7 @@
         if (placed === "jpg") Explorer.status("JPG has no see-through, so it brings a white box.");
         else if (placed === "png") Explorer.status("PNG keeps the see-through part.");
         if (placed === "fake") {
-          if (answer === "no") Explorer.status("The squares are painted in. It only looked see-through.", "good");
+          if (answer === "no") { Explorer.status("The squares are painted in. It only looked see-through.", "good"); dojoBtn.hidden = false; }
           else { answers.hidden = false; Explorer.status("Is it really see-through?"); }
         }
         Explorer.answer();        // stops the pulse and checks for success
@@ -291,6 +398,7 @@
         if (a === "no") {
           answer = "no";
           answers.hidden = true;     // makes room for "I'm finished" in the same row
+          dojoBtn.hidden = false;    // the Dojo opens once the challenge is done
           Explorer.answer();
         } else {
           Explorer.answer();
@@ -300,6 +408,8 @@
     }
 
     function resetAll() {
+      zoom = false; pickedCell = null; poster.classList.remove("zoom");
+      dojoBtn.hidden = true; dojoBtn.textContent = "Dojo: zoom in";
       placed = "";
       triedJpg = false;
       inChallenge = false;
