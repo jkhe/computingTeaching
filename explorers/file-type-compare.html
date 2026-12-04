@@ -93,7 +93,7 @@
       <canvas class="ft-poster" id="ft-poster" role="img" aria-label="The Games Club poster."></canvas>
       <div class="ft-tray" id="ft-tray">
         <span class="ft-traycap">Your files</span>
-        <span class="ft-key"><i aria-hidden="true"></i>Squares mean see-through</span>
+        <span class="ft-key"><i aria-hidden="true"></i>In this list, squares mean see-through</span>
         <button type="button" class="ft-file" data-file="png"><canvas width="168" height="168"></canvas>controller.png</button>
         <button type="button" class="ft-file" data-file="jpg"><canvas width="168" height="168"></canvas>controller.jpg</button>
         <button type="button" class="ft-file" data-file="fake" hidden><canvas width="168" height="168"></canvas>web-download.png</button>
@@ -138,6 +138,10 @@
     var inChallenge = false;
     var answer = "";
     var view = { w: 480, h: 360 };
+    var instruction = document.getElementById("ex-instruction");
+    var FAKE_TASK = "This one came from a website. Put it on the poster.";
+    var FAKE_Q = "Can you see the poster behind the controller?";
+    var FAKE_DONE = "Right. The squares are part of the picture, so they cover the poster.";
 
     /* Dojo: a zoomed-in grid of real pixels from the edge of the controller.
        Every square is one pixel of the file, read straight from the canvas.
@@ -313,7 +317,7 @@
       if (zoomSrc === "jpg") return rgb + ". No alpha: a JPG pixel is always solid.";
       if (p.a === 0) return rgb + ", alpha 0. Alpha 0 means fully see-through.";
       if (p.a === 255) return rgb + ", alpha 255. Alpha 255 means solid." +
-        (zoomSrc === "fake" && ((p.r === 255 && p.g === 255 && p.b === 255) || (p.r === 201 && p.g === 205 && p.b === 212)) ? " This square is painted in, not see-through." : "");
+        (zoomSrc === "fake" && ((p.r === 255 && p.g === 255 && p.b === 255) || (p.r === 201 && p.g === 205 && p.b === 212)) ? " This square is part of the picture, not see-through." : "");
       return rgb + ", alpha " + p.a + ". In between means partly see-through. It makes the edge smooth.";
     }
 
@@ -385,8 +389,8 @@
         if (placed === "jpg") Explorer.status("JPG has no see-through, so it brings a white box.");
         else if (placed === "png") Explorer.status("PNG keeps the see-through part.");
         if (placed === "fake") {
-          if (answer === "no") { Explorer.status("The squares are painted in. It only looked see-through.", "good"); dojoBtn.hidden = false; }
-          else { answers.hidden = false; Explorer.status("Is it really see-through?"); }
+          if (answer === "no") { Explorer.status(FAKE_DONE, "good"); dojoBtn.hidden = false; }
+          else { answers.hidden = false; instruction.textContent = FAKE_Q; Explorer.status("Look at the squares round the controller."); }
         }
         Explorer.answer();        // stops the pulse and checks for success
       });
@@ -398,11 +402,12 @@
         if (a === "no") {
           answer = "no";
           answers.hidden = true;     // makes room for "I'm finished" in the same row
+          instruction.textContent = FAKE_TASK;
           dojoBtn.hidden = false;    // the Dojo opens once the challenge is done
           Explorer.answer();
         } else {
           Explorer.answer();
-          Explorer.hint("Look at the poster round the controller.");
+          Explorer.hint("Look again. Is it purple poster behind the controller, or squares?");
         }
       });
     }
@@ -435,7 +440,7 @@
       onReset: resetAll,
       /* Step 2: spot the fake see-through from the internet. */
       challenge: {
-        text: "This one came from a website. Put it on the poster.",
+        text: FAKE_TASK,
         start: function () {
           inChallenge = true;
           placed = "";
@@ -447,7 +452,7 @@
           Explorer.status("");
         },
         success: function () { return answer === "no"; },
-        successText: "The squares are painted in. It only looked see-through.",
+        successText: FAKE_DONE,
         hint: "Click the file, then look at the poster.",
         pulse: ".ft-file:not([hidden])"
       }
