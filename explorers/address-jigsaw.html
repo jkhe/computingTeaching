@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Address jigsaw</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shared/explorer.css?v=7">
+<style>
+  /* Role colours: the same role is always the same colour. */
+  :root {
+    --r-scheme: #475569;
+    --r-left: #6D28D9;
+    --r-name: #0369A1;
+    --r-ending: #0F766E;
+    --r-path: #B45309;
+    --mark: #FDE047;
+  }
+
+  body { min-height: 100vh; }
+
+  .aj-head {
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    padding: 12px 24px; background: var(--panel); border-bottom: 2px solid var(--line);
+  }
+  .aj-head h1 { font-size: 26px; margin-right: auto; }
+  .aj-modes { display: flex; gap: 8px; }
+
+  .aj-main {
+    flex: 1; width: 100%; max-width: 1400px; margin: 0 auto;
+    padding: 18px 24px 14px; display: flex; flex-direction: column; gap: 18px;
+  }
+
+  .aj-ask { font-size: clamp(22px, 2.4vw, 32px); font-weight: 800; text-align: center; min-height: 1.3em; }
+
+  /* The address bar */
+  .aj-bar {
+    --hole: #FFFFFF;
+    background: #FFFFFF; border: 3px solid var(--line-strong); border-radius: 999px;
+    padding: 22px 34px 44px; min-height: 130px;
+    display: flex; align-items: center; justify-content: flex-start;
+    position: relative;
+  }
+  .aj-row { display: flex; align-items: stretch; position: relative; white-space: nowrap; }
+  .aj-empty { font-size: 22px; font-weight: 800; color: var(--muted); }
+
+  /* A jigsaw piece */
+  .aj-piece {
+    --h: 1.9em;
+    position: relative;
+    display: inline-flex; align-items: center; gap: 0;
+    height: var(--h);
+    padding: 0 0.55em 0 0.6em;
+    font-weight: 900; color: #fff;
+    background: var(--c, var(--r-scheme));
+    border-radius: 0.22em;
+    transition: background-color 0.5s ease, color 0.5s ease, padding 0.5s ease, margin 0.5s ease, opacity 0.5s ease, transform 0.5s ease;
+  }
+  /* Knob on the right */
+  .aj-piece::after {
+    content: ""; position: absolute; z-index: 2;
+    width: 0.62em; height: 0.62em; border-radius: 50%;
+    right: -0.31em; top: calc(50% - 0.31em);
+    background: var(--c, var(--r-scheme));
+    transition: opacity 0.4s ease, background-color 0.5s ease;
+  }
+  /* Hole on the left */
+  .aj-piece::before {
+    content: ""; position: absolute; z-index: 1;
+    width: 0.62em; height: 0.62em; border-radius: 50%;
+    left: -0.31em; top: calc(50% - 0.31em);
+    background: var(--hole, #fff);
+    transition: opacity 0.4s ease;
+  }
+  .aj-row .aj-piece:first-child::before { display: none; }
+  .aj-row .aj-piece:last-child::after { display: none; }
+
+  .aj-piece[data-role="scheme"] { --c: var(--r-scheme); }
+  .aj-piece[data-role="left"]   { --c: var(--r-left); }
+  .aj-piece[data-role="name"]   { --c: var(--r-name); }
+  .aj-piece[data-role="ending"] { --c: var(--r-ending); }
+  .aj-piece[data-role="path"]   { --c: var(--r-path); }
+  .aj-piece svg { width: 0.8em; height: 0.8em; flex-shrink: 0; margin-right: 0.2em; }
+
+  /* Ghost: the empty outline a piece fills */
+  .aj-piece.ghost { background: transparent; color: transparent; outline: 0.08em dashed var(--c); outline-offset: -0.1em; }
+  .aj-piece.ghost::after, .aj-piece.ghost::before { display: none; }
+  .aj-piece.snap { animation: aj-snap 0.35s ease; }
+  @keyframes aj-snap { 0% { transform: scale(1.12); } 100% { transform: none; } }
+
+  /* Joined: looks like one ordinary address */
+  .aj-row.joined .aj-piece {
+    background: transparent; color: var(--text); padding: 0; border-radius: 0;
+  }
+  .aj-row.joined .aj-piece::after,
+  .aj-row.joined .aj-piece::before { opacity: 0; }
+
+  /* After the owner is found */
+  .aj-row.found .aj-piece:not(.owner) { --c: #E5E7EB; color: #6B7280; }
+  .aj-piece.owner { box-shadow: 0 0.08em 0 rgba(0,0,0,0.25); }
+  .aj-piece.slash-glow .aj-slash { background: var(--mark); color: var(--text); border-radius: 0.15em; box-shadow: 0 0 0 0.08em var(--mark); }
+
+  .aj-mark {
+    position: absolute; z-index: 3; pointer-events: none;
+    top: -0.22em; bottom: -0.22em;
+    border: 0.12em solid var(--text); border-radius: 0.3em;
+    box-shadow: 0 0 0 0.18em var(--mark);
+    transform-origin: right center; transform: scaleX(0);
+  }
+  .aj-mark.go { transition: transform 1.1s cubic-bezier(0.6, 0, 0.3, 1); transform: scaleX(1); }
+  .aj-owner-label {
+    position: absolute; top: 100%; margin-top: 0.35em;
+    font-size: 0.5em; font-weight: 900; color: var(--text);
+    background: var(--mark); border-radius: 999px; padding: 0.15em 0.8em;
+    transform: translateX(-50%); white-space: nowrap; opacity: 0;
+    transition: opacity 0.4s ease;
+  }
+  .aj-owner-label.show { opacity: 1; }
+
+  /* The tray of loose pieces */
+  .aj-tray {
+    --hole: var(--bg);
+    display: flex; flex-wrap: wrap; justify-content: center; align-items: center;
+    gap: 26px 40px; padding: 10px; min-height: 110px;
+    font-size: clamp(24px, 2.8vw, 40px);
+  }
+  .aj-tray .aj-piece { cursor: pointer; border: 0; font-family: inherit; font-size: inherit; box-shadow: 0 3px 0 rgba(0,0,0,0.18); }
+  .aj-tray .aj-piece:nth-child(odd) { transform: rotate(-3deg); }
+  .aj-tray .aj-piece:nth-child(even) { transform: rotate(2.5deg); }
+  .aj-tray .aj-piece:hover { filter: brightness(1.1); }
+  .aj-tray .aj-piece:focus-visible { outline: 4px solid var(--text); outline-offset: 6px; }
+
+  /* Caption under the bar */
+  .aj-caption {
+    display: flex; align-items: center; gap: 18px;
+    background: var(--panel); border: 2px solid var(--line); border-radius: var(--radius);
+    padding: 14px 20px; min-height: 92px;
+  }
+  .aj-caption .aj-swatch { width: 22px; align-self: stretch; border-radius: 8px; flex-shrink: 0; background: var(--line); }
+  .aj-caption strong { font-size: 26px; display: block; }
+  .aj-caption span { font-size: 22px; }
+
+  .aj-actions { display: flex; justify-content: center; gap: 16px; flex-wrap: wrap; }
+  .aj-actions .ex-btn { font-size: 22px; min-height: 56px; padding: 8px 28px; }
+  .aj-choice { font-size: clamp(22px, 2.4vw, 32px) !important; min-width: 260px; }
+  .aj-choice.right { border-color: var(--good); background: var(--good-soft); color: var(--good); }
+  .aj-choice.wrong { border-color: var(--line-strong); opacity: 0.6; }
+
+  .aj-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 24px 14px; color: var(--muted); font-size: 15px; }
+  .aj-count { font-weight: 800; }
+
+  @media (max-height: 640px) {
+    .aj-main { gap: 10px; padding-top: 10px; }
+    .aj-bar { min-height: 96px; padding: 14px 26px 34px; }
+    .aj-caption { min-height: 70px; padding: 10px 16px; }
+    .aj-caption strong { font-size: 21px; }
+    .aj-caption span { font-size: 18px; }
+    .aj-actions .ex-btn { min-height: 48px; font-size: 19px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .aj-piece, .aj-piece::after, .aj-piece::before, .aj-mark.go, .aj-owner-label { transition: none !important; }
+  }
+</style>
+</head>
+<body class="unit-3">
+
+<header class="aj-head">
+  <h1>Address jigsaw</h1>
+  <div class="aj-modes" role="group" aria-label="Choose a part">
+    <button type="button" class="ex-btn small" id="mode-build" aria-pressed="true">Build it</button>
+    <button type="button" class="ex-btn small" id="mode-spot" aria-pressed="false">Spot the owner</button>
+  </div>
+  <button type="button" class="ex-quiet" id="restart">Start again</button>
+</header>
+
+<main class="aj-main">
+  <p class="aj-ask" id="ask"></p>
+  <div class="aj-bar" id="bar"><div class="aj-row" id="row"></div></div>
+  <div class="aj-tray" id="tray"></div>
+  <div class="aj-caption" id="caption" role="status">
+    <span class="aj-swatch" id="swatch"></span>
+    <div><strong id="cap-title"></strong><span id="cap-text"></span></div>
+  </div>
+  <div class="aj-actions" id="actions"></div>
+</main>
+
+<footer class="aj-foot">
+  <span>Example addresses for teaching. Some are made up.</span>
+  <span class="aj-count" id="count"></span>
+</footer>
+
+<script>
+(function () {
+  "use strict";
+
+  var LOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 10V8a6 6 0 1 1 12 0v2h1a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V11a1 1 0 0 1 1-1h1zm2 0h8V8a4 4 0 1 0-8 0v2z"/></svg>';
+
+  var ROLE = {
+    scheme: { title: "Padlock", text: "The connection is private. Scam sites can have a padlock too." },
+    left:   { title: "Words before the name", text: "The owner chooses these. They can say anything." },
+    name:   { title: "Name", text: "The name the owner bought." },
+    ending: { title: "Ending", text: "Tells you the type of site. .gov.uk is only for UK government." },
+    path:   { title: "Page", text: "Which page on the site. Starts at the first /." }
+  };
+
+  /* Build it: one address, pieces in order. */
+  var BUILD = [
+    { t: "https://", role: "scheme", text: "The connection is private. Scam sites can have a padlock too." },
+    { t: "www.", role: "left", text: "Lots of sites have it. It does not tell you the owner." },
+    { t: "rspca", role: "name", text: "The name the owner bought. Only one owner can have it." },
+    { t: ".org.uk", role: "ending", text: "Often a UK charity. Anyone can buy one, so check the name too." },
+    { t: "/adopt", role: "path", text: "Which page on the site. The owner chooses this too." }
+  ];
+
+  /* Spot the owner: easiest first. */
+  var SPOT = [
+    { pieces: [["https://", "scheme"], ["www.", "left"], ["gov", "name"], [".uk", "ending"], ["/pets", "path"]],
+      options: ["gov.uk", "pets"], answer: 0 },
+    { pieces: [["https://", "scheme"], ["shop.", "left"], ["lego", "name"], [".com", "ending"], ["/space", "path"]],
+      options: ["shop", "lego.com"], answer: 1 },
+    { pieces: [["https://", "scheme"], ["rspca.org.uk.", "left"], ["adopt-now", "name"], [".com", "ending"], ["/free-puppy", "path"]],
+      options: ["rspca.org.uk", "adopt-now.com"], answer: 1 },
+    { pieces: [["https://", "scheme"], ["free-vbucks", "name"], [".net", "ending"], ["/fortnite.com", "path"]],
+      options: ["fortnite.com", "free-vbucks.net"], answer: 1 },
+    { pieces: [["https://", "scheme"], ["www.", "left"], ["nintendo-switch2-deals", "name"], [".co.uk", "ending"], ["/free", "path"]],
+      options: ["Nintendo", "nintendo-switch2-deals.co.uk"], answer: 1 }
+  ];
+
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var $ = function (id) { return document.getElementById(id); };
+  var bar = $("bar"), row = $("row"), tray = $("tray"), actions = $("actions"), ask = $("ask");
+  var mode = "build", spotIndex = 0, placed = [], timers = [];
+
+  function later(fn, ms) { timers.push(setTimeout(fn, reduce ? 0 : ms)); }
+  function clearTimers() { timers.forEach(clearTimeout); timers = []; }
+
+  function pieceEl(text, role, tag) {
+    var el = document.createElement(tag || "span");
+    el.className = "aj-piece";
+    el.dataset.role = role;
+    if (role === "scheme") el.innerHTML = LOCK + "<span>" + text + "</span>";
+    else if (role === "path") el.innerHTML = '<span class="aj-slash">/</span><span>' + text.slice(1) + "</span>";
+    else el.textContent = text;
+    return el;
+  }
+
+  function caption(title, text, role) {
+    $("cap-title").textContent = title;
+    $("cap-text").textContent = text;
+    $("swatch").style.background = role ? "var(--r-" + role + ")" : "var(--line)";
+  }
+
+  /* Shrink the address until it fits the bar. */
+  function fit() {
+    var max = Math.min(72, Math.max(28, window.innerWidth / 18, 0), window.innerHeight / 9);
+    var size = max;
+    row.style.fontSize = size + "px";
+    var room = bar.clientWidth - 80;
+    while (row.scrollWidth > room && size > 16) { size -= 2; row.style.fontSize = size + "px"; }
+  }
+
+  /* The reveal: start at the first /, sweep right to left over the ending and the name. */
+  function findOwner(done) {
+    var kids = Array.prototype.slice.call(row.children);
+    var path = kids.filter(function (k) { return k.dataset.role === "path"; })[0];
+    var owner = kids.filter(function (k) { return k.dataset.role === "name" || k.dataset.role === "ending"; });
+    if (!owner.length) return;
+    caption("Find the first /", "Then read back to the left: the ending, then the name.", "path");
+    if (path) path.classList.add("slash-glow");
+
+    later(function () {
+      var first = owner[0], last = owner[owner.length - 1];
+      var mark = document.createElement("span");
+      mark.className = "aj-mark";
+      mark.style.left = (first.offsetLeft - 6) + "px";
+      mark.style.width = (last.offsetLeft + last.offsetWidth - first.offsetLeft + 12) + "px";
+      row.appendChild(mark);
+      void mark.offsetWidth;
+      mark.classList.add("go");
+
+      later(function () {
+        owner.forEach(function (o) { o.classList.add("owner"); });
+        row.classList.add("found");
+        var label = document.createElement("span");
+        label.className = "aj-owner-label";
+        label.textContent = "Owner";
+        label.style.left = (first.offsetLeft + (last.offsetLeft + last.offsetWidth - first.offsetLeft) / 2) + "px";
+        row.appendChild(label);
+        void label.offsetWidth;
+        label.classList.add("show");
+        var name = owner.map(function (o) { return o.textContent; }).join("");
+        caption("The owner is " + name, "Everything else is words the owner chose.", "name");
+        if (done) done(name);
+      }, 1200);
+    }, 1100);
+  }
+
+  /* ---------- Build it ---------- */
+  function startBuild() {
+    clearTimers();
+    mode = "build"; placed = [];
+    row.innerHTML = ""; row.className = "aj-row"; tray.innerHTML = ""; actions.innerHTML = "";
+    tray.hidden = false;
+    ask.textContent = "Click a piece. It jumps into its place.";
+    $("count").textContent = "";
+    BUILD.forEach(function (p) {
+      var g = pieceEl(p.t, p.role);
+      g.classList.add("ghost");
+      row.appendChild(g);
+    });
+    caption("Five pieces", "Match each piece to the outline of the same colour.", null);
+
+    var order = [3, 0, 4, 1, 2];
+    order.forEach(function (i) {
+      var p = BUILD[i];
+      var btn = pieceEl(p.t, p.role, "button");
+      btn.type = "button";
+      btn.setAttribute("aria-label", "Add " + p.t);
+      btn.addEventListener("click", function () { place(i, btn); });
+      tray.appendChild(btn);
+    });
+    fit();
+  }
+
+  function place(i, btn) {
+    if (placed.indexOf(i) > -1) return;
+    placed.push(i);
+    btn.remove();
+    var p = BUILD[i];
+    var real = pieceEl(p.t, p.role);
+    if (!reduce) real.classList.add("snap");
+    row.children[i].replaceWith(real);
+    caption(ROLE[p.role].title, p.text, p.role);
+    fit();
+    if (placed.length === BUILD.length) {
+      tray.hidden = true;
+      ask.textContent = "Who owns this website?";
+      var go = document.createElement("button");
+      go.type = "button"; go.className = "ex-btn primary"; go.textContent = "Find the owner";
+      go.addEventListener("click", function () {
+        go.disabled = true;
+        findOwner(function () {
+          var next = document.createElement("button");
+          next.type = "button"; next.className = "ex-btn primary"; next.textContent = "Spot the owner";
+          next.addEventListener("click", function () { setMode("spot"); });
+          actions.innerHTML = ""; actions.appendChild(next);
+        });
+      });
+      actions.appendChild(go);
+    }
+  }
+
+  /* ---------- Spot the owner ---------- */
+  function startSpot() {
+    clearTimers();
+    mode = "spot";
+    tray.hidden = true; tray.innerHTML = ""; actions.innerHTML = "";
+    var s = SPOT[spotIndex];
+    row.innerHTML = ""; row.className = "aj-row joined";
+    s.pieces.forEach(function (p) { row.appendChild(pieceEl(p[0], p[1])); });
+    fit();
+    ask.textContent = "Who owns this website?";
+    caption("Look closely", "Pick the owner, then watch the address come apart.", null);
+    $("count").textContent = (spotIndex + 1) + " of " + SPOT.length;
+
+    s.options.forEach(function (text, k) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "ex-btn aj-choice"; b.textContent = text;
+      b.addEventListener("click", function () { choose(k); });
+      actions.appendChild(b);
+    });
+  }
+
+  function choose(k) {
+    var s = SPOT[spotIndex];
+    var buttons = actions.querySelectorAll(".aj-choice");
+    buttons.forEach(function (b, j) {
+      b.disabled = true;
+      b.classList.add(j === s.answer ? "right" : "wrong");
+    });
+    row.classList.remove("joined");
+    later(function () {
+      fit();
+      findOwner(function (name) {
+        $("cap-title").textContent = (k === s.answer ? "Yes. " : "Not quite. ") + "The owner is " + name;
+        if (spotIndex < SPOT.length - 1) {
+          var next = document.createElement("button");
+          next.type = "button"; next.className = "ex-btn primary"; next.textContent = "Next address";
+          next.addEventListener("click", function () { spotIndex++; startSpot(); });
+          actions.appendChild(next);
+          next.focus();
+        } else {
+          var again = document.createElement("button");
+          again.type = "button"; again.className = "ex-btn"; again.textContent = "Start again";
+          again.addEventListener("click", function () { spotIndex = 0; startSpot(); });
+          actions.appendChild(again);
+        }
+      });
+    }, 700);
+  }
+
+  function setMode(m) {
+    $("mode-build").setAttribute("aria-pressed", m === "build");
+    $("mode-spot").setAttribute("aria-pressed", m === "spot");
+    if (m === "build") startBuild(); else { spotIndex = 0; startSpot(); }
+  }
+
+  $("mode-build").addEventListener("click", function () { setMode("build"); });
+  $("mode-spot").addEventListener("click", function () { setMode("spot"); });
+  $("restart").addEventListener("click", function () { setMode(mode); });
+  window.addEventListener("resize", function () { if (!row.querySelector(".aj-mark")) fit(); });
+
+  startBuild();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (!row.querySelector(".aj-mark")) fit(); });
+})();
+</script>
+</body>
+</html>
