@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Be specific</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shared/explorer.css?v=7">
+<style>
+  .sp-box { flex: 1 1 auto; min-height: 0; width: 100%; max-width: 1200px; display: grid; grid-template-columns: 230px 1fr; gap: 20px; }
+  /* The picture pupils are trying to get: always on screen */
+  .sp-want { align-self: start; background: var(--panel); border: 4px solid var(--accent); border-radius: 16px; padding: 10px; text-align: center; }
+  .sp-want p { font-size: 20px; font-weight: 800; margin-bottom: 8px; }
+  .sp-want img { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 10px; }
+  .sp-side { min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+  .sp-bar { flex-shrink: 0; display: flex; align-items: center; gap: 8px; border: 2px solid var(--line-strong); border-radius: 999px; padding: 4px 18px; min-height: 50px; background: var(--panel); }
+  .sp-term { font-size: 21px; font-weight: 800; background: #F3F4F6; border-radius: 8px; padding: 2px 10px; }
+  .sp-term.added { background: var(--accent-soft); color: var(--accent); }
+  .sp-chips { flex-shrink: 0; display: flex; gap: 10px; flex-wrap: wrap; }
+  .sp-chips .ex-btn { display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; font-size: 20px; }
+  .sp-chips svg { width: 28px; height: 28px; flex-shrink: 0; }
+  .sp-chips .ex-btn[aria-pressed="true"] svg { background: #fff; border-radius: 50%; padding: 3px; }
+  .sp-grid { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(3, 1fr); gap: 8px; }
+  .sp-pic { min-height: 0; min-width: 0; border-radius: 10px; overflow: hidden; border: 3px solid transparent; transition: opacity 0.35s ease, filter 0.35s ease; }
+  .sp-pic img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 35%; }
+  .sp-pic[data-p="ginger-asleep-box"] img { object-position: center 80%; }
+  .sp-pic.out { opacity: 0.1; filter: grayscale(1); }
+  .sp-pic.match { border-color: var(--good); }
+  .sp-credit { font-size: 13px; color: var(--muted); }
+
+  /* Start demo: cats, then only one cat */
+  .sp-demo { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; align-items: center; padding: 14px; }
+  .sp-demo img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 10px; }
+  .sp-demo img.go { animation: sp-go 3.4s ease infinite; }
+  @keyframes sp-go { 0%, 30% { opacity: 1; } 55%, 90% { opacity: 0.1; } 100% { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .sp-demo img.go { animation: none; opacity: 0.1; } .sp-pic { transition: none; } }
+  @media (max-width: 1100px), (max-height: 640px) {
+    .sp-box { grid-template-columns: 170px 1fr; gap: 14px; }
+    .sp-want p { font-size: 17px; }
+    .sp-term, .sp-chips .ex-btn { font-size: 18px; }
+    .sp-bar { min-height: 42px; }
+    .sp-side { gap: 8px; }
+  }
+</style>
+</head>
+<body class="unit-3 ex-v2">
+
+<section class="ex-screen ex-start" id="ex-start">
+  <h1>Be specific</h1>
+  <p class="ex-why">The right word gets rid of the wrong pictures.</p>
+  <div class="ex-demo sp-demo" aria-hidden="true">
+    <img class="go" src="shared/assets/cats/black-asleep.jpg" alt="">
+    <img src="shared/assets/cats/ginger-snow-2.jpg" alt="">
+    <img class="go" src="shared/assets/cats/white-asleep.jpg" alt="">
+  </div>
+  <p class="ex-how">Add words.</p>
+  <button type="button" class="ex-btn primary big" id="ex-go">Start</button>
+  <p class="sp-credit">Photos: Wikimedia Commons</p>
+</section>
+
+<section class="ex-screen" id="ex-explore" hidden>
+  <div class="ex-top">
+    <span class="ex-steps" id="ex-steps" aria-hidden="true"><i></i><i></i></span>
+    <p class="ex-instruction" id="ex-instruction">Get only cats that match this picture.</p>
+    <button type="button" class="ex-quiet" id="ex-reset">Start again</button>
+  </div>
+  <div class="ex-area">
+    <div class="sp-box">
+      <div class="sp-want"><p>I want this</p><img id="sp-target" src="shared/assets/cats/ginger-snow-2.jpg" alt="A ginger cat sitting in snow"></div>
+      <div class="sp-side">
+        <div class="sp-bar" id="sp-bar" aria-label="Search" aria-live="polite"></div>
+        <div class="sp-chips" id="sp-chips" role="group" aria-label="Words to add"></div>
+        <div class="sp-grid" id="sp-grid"></div>
+      </div>
+    </div>
+    <p class="ex-status" id="ex-status" role="status"></p>
+  </div>
+</section>
+
+<script src="shared/explorer.js?v=7"></script>
+<script>
+  (function () {
+    "use strict";
+    /* Teaching model, not real search data. A photo stays if it fits every
+       word added. "cute" fits every cat, so adding it changes nothing:
+       a word only helps if it rules out the wrong pictures. */
+    var DIR = "shared/assets/cats/";
+    var PICS = ["black-asleep", "ginger-snow-1", "brown-box", "white-snow",
+                "ginger-asleep-box", "black-snow-1", "ginger-asleep", "ginger-snow-3",
+                "white-asleep", "ginger-snow-2", "black-snow-2", "brown-asleep-box"];
+    var ICON = {
+      cute: '<path d="M14 24C4 17 3 12 3 9a5.5 5.5 0 0 1 11-1 5.5 5.5 0 0 1 11 1c0 3-1 8-11 15z" fill="#DB2777"/>',
+      ginger: '<circle cx="14" cy="14" r="11" fill="#D9772B"/>',
+      snow: '<g stroke="#0284C7" stroke-width="2.6" stroke-linecap="round"><path d="M14 3v22M4.5 8.500l19 11M23.5 8.500l-19 11M10.5 5l3.5 3 3.5-3M10.5 23l3.5-3 3.5 3"/></g>',
+      asleep: '<g fill="none" stroke="#4338CA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h9L4 24h9M17 4h7l-7 9h7"/></g>',
+      box: '<path d="M3 9l11-5 11 5v11l-11 5-11-5z" fill="#C08A52"/><path d="M3 9l11 5 11-5M14 14v11" fill="none" stroke="#7C4A1E" stroke-width="2"/>'
+    };
+    var STEP = {
+      1: { words: ["cute", "ginger", "asleep", "snow"], target: "ginger-snow-2", alt: "A ginger cat sitting in snow" },
+      2: { words: ["asleep", "cute", "box", "ginger"], target: "ginger-asleep-box", alt: "A ginger kitten asleep in a box" }
+    };
+    var on = [], now = 1, ready = false;
+    var bar = document.getElementById("sp-bar"), chips = document.getElementById("sp-chips");
+    var grid = document.getElementById("sp-grid"), target = document.getElementById("sp-target");
+
+    PICS.forEach(function (p) {
+      var d = document.createElement("div");
+      d.className = "sp-pic"; d.dataset.p = p;
+      d.innerHTML = '<img src="' + DIR + p + '.jpg" alt="Cat: ' + p.replace(/-\d$/, "").replace(/-/g, ", ") + '">';
+      grid.appendChild(d);
+    });
+
+    function fits(p, w) { return w === "cute" || p.split("-").indexOf(w) > -1; }
+    function left(words) { return PICS.filter(function (p) { return words.every(function (w) { return fits(p, w); }); }); }
+    function has(w) { return on.indexOf(w) > -1; }
+    function goal() {
+      return now === 1 ? has("ginger") && has("snow") && !has("asleep")
+                       : on.length === 2 && left(on).length === 1;
+    }
+
+    function render(last, added) {
+      var keep = left(on), done = goal();
+      bar.innerHTML = '<span class="sp-term">cat</span>' + on.map(function (w) { return '<span class="sp-term added">' + w + "</span>"; }).join("");
+      [].forEach.call(chips.children, function (b) { b.setAttribute("aria-pressed", has(b.dataset.w)); });
+      [].forEach.call(grid.children, function (d) {
+        var k = keep.indexOf(d.dataset.p) > -1;
+        d.classList.toggle("out", !k);
+        d.classList.toggle("match", k && done);
+        d.setAttribute("aria-hidden", !k);
+      });
+      var n = keep.length, t;
+      if (!on.length) t = "Every cat is here. Add a word.";
+      else if (!n) t = "No cat fits all those words. Take one away.";
+      else if (added && last === "cute") t = "Cute fits every cat. Nothing changed.";
+      else if (now === 2 && n === 1 && on.length > 2) t = "Only one left. Can you do it with 2 words?";
+      else if (now === 2 && on.length === 2 && n > 1) t = n + " cats left. Try a different pair.";
+      else t = n + " cats left. Do they all match?";
+      if (ready) Explorer.status(t);
+    }
+
+    function toggle(w) {
+      var add = !has(w);
+      if (add) on.push(w); else on.splice(on.indexOf(w), 1);
+      render(w, add);
+      Explorer.used();
+    }
+
+    function load(n) {
+      now = n; on = [];
+      target.src = DIR + STEP[n].target + ".jpg"; target.alt = STEP[n].alt;
+      chips.innerHTML = "";
+      STEP[n].words.forEach(function (w) {
+        var b = document.createElement("button");
+        b.type = "button"; b.className = "ex-btn"; b.dataset.w = w;
+        b.setAttribute("aria-pressed", "false");
+        b.innerHTML = '<svg viewBox="0 0 28 28" aria-hidden="true">' + ICON[w] + "</svg>" + w;
+        b.addEventListener("click", function () { toggle(w); });
+        chips.appendChild(b);
+      });
+      render();
+    }
+
+    load(1);
+    Explorer.setup({
+      keyword: { word: "Specific", meaning: "says exactly which one you want.", tile: "shared/tiles/specific.svg" },
+      pulse: "#sp-chips .ex-btn",
+      success: goal,
+      successText: "Every picture matches. You were specific.",
+      hint: "Look at the picture you want. What colour is the cat? Where is it?",
+      hintAfter: 45,
+      onReset: function () { load(1); },
+      challenge: {
+        text: "Get only this cat. Use just 2 words.",
+        start: function () { load(2); },
+        success: goal,
+        successText: "Just one left. Those 2 words ruled out all the rest.",
+        hint: "Which word gets rid of the most wrong cats?",
+        pulse: "#sp-chips .ex-btn"
+      }
+    });
+    ready = true;
+    render();
+  })();
+</script>
+</body>
+</html>
