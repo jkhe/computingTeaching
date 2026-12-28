@@ -28,6 +28,11 @@
   .sp-pic[data-p="ginger-asleep-box"] img { object-position: center 80%; }
   .sp-pic.out { opacity: 0.1; filter: grayscale(1); }
   .sp-pic.match { border-color: var(--good); }
+  .sp-ask { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 19px; font-weight: 800; visibility: hidden; }
+  .sp-ask.on { visibility: visible; }
+  .sp-ask button { min-width: 44px; min-height: 44px; border-radius: 10px; border: 2px solid var(--accent); background: #fff; color: var(--accent); font: inherit; font-size: 20px; cursor: pointer; }
+  .sp-ask button:hover, .sp-ask button:focus-visible { background: var(--accent); color: #fff; }
+  .sp-terms { display: flex; gap: 8px; flex-wrap: wrap; }
   .sp-credit { font-size: 13px; color: var(--muted); }
 
   /* Start demo: cats, then only one cat */
@@ -55,7 +60,7 @@
     <img src="shared/assets/cats/ginger-snow-2.jpg" alt="">
     <img class="go" src="shared/assets/cats/white-asleep.jpg" alt="">
   </div>
-  <p class="ex-how">Add words.</p>
+  <p class="ex-how">Pick 2 words. Guess how many cats will be left.</p>
   <button type="button" class="ex-btn primary big" id="ex-go">Start</button>
   <p class="sp-credit">Photos: Wikimedia Commons</p>
 </section>
@@ -63,14 +68,14 @@
 <section class="ex-screen" id="ex-explore" hidden>
   <div class="ex-top">
     <span class="ex-steps" id="ex-steps" aria-hidden="true"><i></i><i></i></span>
-    <p class="ex-instruction" id="ex-instruction">Get only cats that match this picture.</p>
+    <p class="ex-instruction" id="ex-instruction">Pick 2 words that leave only cats like this one.</p>
     <button type="button" class="ex-quiet" id="ex-reset">Start again</button>
   </div>
   <div class="ex-area">
     <div class="sp-box">
       <div class="sp-want"><p>I want this</p><img id="sp-target" src="shared/assets/cats/ginger-snow-2.jpg" alt="A ginger cat sitting in snow"></div>
       <div class="sp-side">
-        <div class="sp-bar" id="sp-bar" aria-label="Search" aria-live="polite"></div>
+        <div class="sp-bar"><div class="sp-terms" id="sp-bar" aria-label="Search" aria-live="polite"></div><div class="sp-ask" id="sp-ask" role="group" aria-label="How many cats will be left?"></div></div>
         <div class="sp-chips" id="sp-chips" role="group" aria-label="Words to add"></div>
         <div class="sp-grid" id="sp-grid"></div>
       </div>
@@ -85,7 +90,8 @@
     "use strict";
     /* Teaching model, not real search data. A photo stays if it fits every
        word added. "cute" fits every cat, so adding it changes nothing:
-       a word only helps if it rules out the wrong pictures. */
+       a word only helps if it rules out the wrong pictures.
+       Pupils guess the number left before they see it. */
     var DIR = "shared/assets/cats/";
     var PICS = ["black-asleep", "ginger-snow-1", "brown-box", "white-snow",
                 "ginger-asleep-box", "black-snow-1", "ginger-asleep", "ginger-snow-3",
@@ -98,8 +104,8 @@
       box: '<path d="M3 9l11-5 11 5v11l-11 5-11-5z" fill="#C08A52"/><path d="M3 9l11 5 11-5M14 14v11" fill="none" stroke="#7C4A1E" stroke-width="2"/>'
     };
     var STEP = {
-      1: { words: ["cute", "ginger", "asleep", "snow"], target: "ginger-snow-2", alt: "A ginger cat sitting in snow" },
-      2: { words: ["asleep", "cute", "box", "ginger"], target: "ginger-asleep-box", alt: "A ginger kitten asleep in a box" }
+      1: { words: ["cute", "ginger", "asleep", "snow"], guess: [0, 2, 3, 5, 6], target: "ginger-snow-2", alt: "A ginger cat sitting in snow" },
+      2: { words: ["asleep", "cute", "box", "ginger"], guess: [0, 1, 2, 3, 5], target: "ginger-asleep-box", alt: "A ginger kitten asleep in a box" }
     };
     var on = [], now = 1, ready = false;
     var bar = document.getElementById("sp-bar"), chips = document.getElementById("sp-chips");
@@ -115,13 +121,15 @@
     function fits(p, w) { return w === "cute" || p.split("-").indexOf(w) > -1; }
     function left(words) { return PICS.filter(function (p) { return words.every(function (w) { return fits(p, w); }); }); }
     function has(w) { return on.indexOf(w) > -1; }
+    /* Predict first: nothing fades until the pupil has picked 2 words
+       and guessed how many cats will be left. */
+    var guess = null, ask = document.getElementById("sp-ask");
     function goal() {
-      return now === 1 ? has("ginger") && has("snow") && !has("asleep")
-                       : on.length === 2 && left(on).length === 1;
+      return guess !== null && (now === 1 ? has("ginger") && has("snow") : left(on).length === 1);
     }
 
-    function render(last, added) {
-      var keep = left(on), done = goal();
+    function render() {
+      var shown = guess !== null, keep = shown ? left(on) : PICS, done = goal();
       bar.innerHTML = '<span class="sp-term">cat</span>' + on.map(function (w) { return '<span class="sp-term added">' + w + "</span>"; }).join("");
       [].forEach.call(chips.children, function (b) { b.setAttribute("aria-pressed", has(b.dataset.w)); });
       [].forEach.call(grid.children, function (d) {
@@ -130,25 +138,32 @@
         d.classList.toggle("match", k && done);
         d.setAttribute("aria-hidden", !k);
       });
+      ask.classList.toggle("on", on.length === 2 && !shown);
       var n = keep.length, t;
-      if (!on.length) t = "Every cat is here. Add a word.";
-      else if (!n) t = "No cat fits all those words. Take one away.";
-      else if (added && last === "cute") t = "Cute fits every cat. Nothing changed.";
-      else if (now === 2 && n === 1 && on.length > 2) t = "Only one left. Can you do it with 2 words?";
-      else if (now === 2 && on.length === 2 && n > 1) t = n + " cats left. Try a different pair.";
-      else t = n + " cats left. Do they all match?";
+      if (!shown) t = on.length === 0 ? "Pick 2 words." : on.length === 1 ? "Pick 1 more word." : "Look at the photos. How many cats fit both words?";
+      else {
+        t = "You said " + guess + ". " + (n === guess ? "Yes, " : "It was ") + n + ". ";
+        t += n === 0 ? "No cat fits both words." : has("cute") ? "Cute fits every cat, so it did nothing." : "Do they all match?";
+      }
       if (ready) Explorer.status(t);
     }
 
     function toggle(w) {
-      var add = !has(w);
-      if (add) on.push(w); else on.splice(on.indexOf(w), 1);
-      render(w, add);
+      guess = null;
+      if (has(w)) on.splice(on.indexOf(w), 1);
+      else { on.push(w); if (on.length > 2) on.shift(); }
+      render();
       Explorer.used();
     }
 
+    function predict(n) {
+      guess = n;
+      render();
+      Explorer.answer();
+    }
+
     function load(n) {
-      now = n; on = [];
+      now = n; on = []; guess = null;
       target.src = DIR + STEP[n].target + ".jpg"; target.alt = STEP[n].alt;
       chips.innerHTML = "";
       STEP[n].words.forEach(function (w) {
@@ -158,6 +173,13 @@
         b.innerHTML = '<svg viewBox="0 0 28 28" aria-hidden="true">' + ICON[w] + "</svg>" + w;
         b.addEventListener("click", function () { toggle(w); });
         chips.appendChild(b);
+      });
+      ask.innerHTML = "<span>How many left?</span>";
+      STEP[n].guess.forEach(function (g) {
+        var b = document.createElement("button");
+        b.type = "button"; b.textContent = g; b.dataset.g = g;
+        b.addEventListener("click", function () { predict(g); });
+        ask.appendChild(b);
       });
       render();
     }
@@ -172,7 +194,7 @@
       hintAfter: 45,
       onReset: function () { load(1); },
       challenge: {
-        text: "Get only this cat. Use just 2 words.",
+        text: "Now pick 2 words that leave only this cat.",
         start: function () { load(2); },
         success: goal,
         successText: "Just one left. Those 2 words ruled out all the rest.",
