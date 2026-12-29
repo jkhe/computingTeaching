@@ -140,7 +140,7 @@
       });
       ask.classList.toggle("on", on.length === 2 && !shown);
       var n = keep.length, t;
-      if (!shown) t = on.length === 0 ? "Pick 2 words." : on.length === 1 ? "Pick 1 more word." : "Look at the photos. How many cats fit both words?";
+      if (!shown) t = on.length === 0 ? "Pick 2 words." : on.length === 1 ? "Pick 1 more word." : "How many cats fit both words? Press a number at the top.";
       else {
         t = "You said " + guess + ". " + (n === guess ? "Yes, " : "It was ") + n + ". ";
         t += n === 0 ? "No cat fits both words." : has("cute") ? "Cute fits every cat, so it did nothing." : "Do they all match?";
